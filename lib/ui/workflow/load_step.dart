@@ -81,7 +81,7 @@ class LoadStep extends StatelessWidget {
                               formatQuantity(workflow.quantity),
                               key: const Key("transfer-quantity"),
                               style: TextStyle(
-                                fontSize: 40,
+                                fontSize: 30,
                                 fontWeight: FontWeight.bold,
                                 color: partial ? StatusColors.warning : null,
                               ),
@@ -105,7 +105,7 @@ class LoadStep extends StatelessWidget {
                               "${formatQuantity(remaining)} will remain in ${item.locationPath} as a separate stock item."
                         : "Full reel (all ${formatQuantity(item.quantity)} in stock)",
                     style: TextStyle(
-                      fontSize: 17,
+                      fontSize: 14,
                       fontWeight: partial ? FontWeight.bold : FontWeight.normal,
                       color: partial ? StatusColors.warning : null,
                     ),
@@ -199,7 +199,7 @@ class _Row extends StatelessWidget {
           child: Text(
             label,
             style: TextStyle(
-              fontSize: 17,
+              fontSize: 14,
               color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
           ),
@@ -209,7 +209,7 @@ class _Row extends StatelessWidget {
           child: Text(
             value,
             style: TextStyle(
-              fontSize: strong ? 20 : 17,
+              fontSize: strong ? 16 : 14,
               fontWeight: strong ? FontWeight.bold : FontWeight.normal,
               color: color,
             ),
@@ -264,7 +264,7 @@ class _QuantityDialogState extends State<_QuantityDialog> {
         children: [
           Text(
             "In stock: ${formatQuantity(widget.available)}",
-            style: const TextStyle(fontSize: 17),
+            style: const TextStyle(fontSize: 14),
           ),
           const SizedBox(height: 12),
           TextField(
@@ -276,7 +276,7 @@ class _QuantityDialogState extends State<_QuantityDialog> {
                 RegExp(whole ? r"[0-9]" : r"[0-9.]"),
               ),
             ],
-            style: const TextStyle(fontSize: 32, fontWeight: FontWeight.bold),
+            style: const TextStyle(fontSize: 26, fontWeight: FontWeight.bold),
             decoration: InputDecoration(errorText: _error, errorMaxLines: 3),
             onSubmitted: (_) => _submit(),
           ),
