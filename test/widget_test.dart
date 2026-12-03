@@ -280,4 +280,69 @@ void main() {
     expect(spin.alignment, Alignment.center);
     expect(find.byType(CircularProgressIndicator), findsNothing);
   });
+
+  group("StatusPanel", () {
+    Widget host(Widget panel) => MaterialApp(home: Scaffold(body: panel));
+
+    testWidgets("Informational panels show the title only until tapped", (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        host(
+          const StatusPanel(
+            kind: StatusKind.ok,
+            title: "REEL VERIFIED",
+            message: "Label matches.",
+          ),
+        ),
+      );
+      expect(find.text("REEL VERIFIED"), findsOneWidget);
+      expect(find.text("Label matches."), findsNothing);
+
+      await tester.tap(find.text("REEL VERIFIED"));
+      await tester.pump();
+      expect(find.text("Label matches."), findsOneWidget);
+
+      await tester.tap(find.text("REEL VERIFIED"));
+      await tester.pump();
+      expect(find.text("Label matches."), findsNothing);
+    });
+
+    testWidgets("Warnings and errors show their text, and can be collapsed", (
+      tester,
+    ) async {
+      for (final kind in [StatusKind.warning, StatusKind.error]) {
+        await tester.pumpWidget(
+          host(
+            StatusPanel(
+              key: ValueKey(kind),
+              kind: kind,
+              title: "ALTERNATE MPN",
+              message: "Expected A, this reel is B.",
+            ),
+          ),
+        );
+        expect(find.text("Expected A, this reel is B."), findsOneWidget);
+
+        await tester.tap(find.text("ALTERNATE MPN"));
+        await tester.pump();
+        expect(find.text("Expected A, this reel is B."), findsNothing);
+      }
+    });
+
+    testWidgets("A new message resets the panel to its default", (
+      tester,
+    ) async {
+      Widget panel(String message) => host(
+        StatusPanel(kind: StatusKind.ok, title: "VERIFIED", message: message),
+      );
+      await tester.pumpWidget(panel("First"));
+      await tester.tap(find.text("VERIFIED"));
+      await tester.pump();
+      expect(find.text("First"), findsOneWidget);
+
+      await tester.pumpWidget(panel("Second"));
+      expect(find.text("Second"), findsNothing);
+    });
+  });
 }

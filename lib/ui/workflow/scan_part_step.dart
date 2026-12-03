@@ -110,13 +110,13 @@ class ScanPartStep extends StatelessWidget {
                           ? "(no manufacturer)"
                           : option.manufacturerPart.manufacturerName,
                       style: const TextStyle(
-                        fontSize: 20,
+                        fontSize: 16,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
                     subtitle: Text(
                       option.part.displayName,
-                      style: const TextStyle(fontSize: 16),
+                      style: const TextStyle(fontSize: 13),
                     ),
                     trailing: const Icon(Icons.chevron_right, size: 32),
                     onTap: () => workflow.chooseExpected(option),

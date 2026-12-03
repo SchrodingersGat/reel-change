@@ -79,12 +79,14 @@ class _DoneStepState extends State<DoneStep> {
           StatusPanel(
             kind: StatusKind.ok,
             large: true,
+            // The result of the whole workflow - show it, not just the title
+            initiallyExpanded: true,
             title: "TRANSFERRED",
             message:
                 "Reel ${item.label} (${formatQuantity(workflow.transferredQuantity)}"
                 "${workflow.isPartial ? " of ${formatQuantity(item.quantity)}" : ""}) "
                 "has been moved into ${workflow.machine.pathstring}.",
-            child: MpnText(item.mpn, color: Colors.white, size: 28),
+            child: MpnText(item.mpn, color: Colors.white, size: 22),
           ),
           if (workflow.isAlternate) ...[
             const SizedBox(height: 12),
@@ -103,7 +105,7 @@ class _DoneStepState extends State<DoneStep> {
             "Returning to start in $_remaining s",
             key: const Key("auto-return-countdown"),
             textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 18),
+            style: const TextStyle(fontSize: 15),
           ),
           LinearProgressIndicator(
             value: _remaining / widget.seconds,

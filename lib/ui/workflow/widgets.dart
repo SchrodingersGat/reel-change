@@ -24,7 +24,11 @@ IconData statusIcon(StatusKind kind) => switch (kind) {
 };
 
 /// A coloured status block: always icon + title word + text, never colour alone.
-class StatusPanel extends StatelessWidget {
+///
+/// Panels with detail (a [message] or [child]) can be collapsed to the title
+/// by tapping it. Informational panels (ok / info) start collapsed; warnings
+/// and errors start expanded. Pass [initiallyExpanded] to override.
+class StatusPanel extends StatefulWidget {
   const StatusPanel({
     super.key,
     required this.kind,
@@ -32,6 +36,7 @@ class StatusPanel extends StatelessWidget {
     this.message = "",
     this.child,
     this.large = false,
+    this.initiallyExpanded,
   });
 
   final StatusKind kind;
@@ -40,52 +45,98 @@ class StatusPanel extends StatelessWidget {
   final Widget? child;
   final bool large;
 
+  /// Whether the detail starts shown (default: only for warnings and errors).
+  final bool? initiallyExpanded;
+
+  bool get _defaultExpanded =>
+      initiallyExpanded ??
+      (kind == StatusKind.warning || kind == StatusKind.error);
+
+  @override
+  State<StatusPanel> createState() => _StatusPanelState();
+}
+
+class _StatusPanelState extends State<StatusPanel> {
+  late bool _expanded = widget._defaultExpanded;
+
+  @override
+  void didUpdateWidget(StatusPanel old) {
+    super.didUpdateWidget(old);
+    // A different status (e.g. a new scan result) starts in its default state.
+    if (old.kind != widget.kind ||
+        old.title != widget.title ||
+        old.message != widget.message) {
+      _expanded = widget._defaultExpanded;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final Color color = statusColor(context, kind);
+    final bool large = widget.large;
+    final Color color = statusColor(context, widget.kind);
+    final bool hasDetail = widget.message.isNotEmpty || widget.child != null;
+    final bool showDetail = hasDetail && _expanded;
 
-    return Container(
-      width: double.infinity,
-      padding: EdgeInsets.all(large ? 24 : 16),
-      decoration: BoxDecoration(
-        color: color,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: DefaultTextStyle.merge(
-        style: const TextStyle(color: Colors.white),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              children: [
-                Icon(
-                  statusIcon(kind),
-                  color: Colors.white,
-                  size: large ? 48 : 32,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    title,
-                    style: TextStyle(
-                      fontSize: large ? 28 : 20,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-              ],
+    final Widget header = Row(
+      children: [
+        Icon(
+          statusIcon(widget.kind),
+          color: Colors.white,
+          size: large ? 32 : 24,
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            widget.title,
+            style: TextStyle(
+              fontSize: large ? 20 : 16,
+              fontWeight: FontWeight.bold,
+              color: Colors.white,
             ),
-            if (message.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Text(
-                message,
-                style: const TextStyle(fontSize: 17, color: Colors.white),
+          ),
+        ),
+        if (hasDetail)
+          Icon(
+            _expanded ? Icons.expand_less : Icons.expand_more,
+            color: Colors.white,
+            size: 24,
+          ),
+      ],
+    );
+
+    return Material(
+      color: color,
+      borderRadius: BorderRadius.circular(12),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: hasDetail ? () => setState(() => _expanded = !_expanded) : null,
+        child: Semantics(
+          button: hasDetail,
+          expanded: hasDetail ? _expanded : null,
+          child: Padding(
+            padding: EdgeInsets.all(large ? 16 : 12),
+            child: DefaultTextStyle.merge(
+              style: const TextStyle(color: Colors.white),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  header,
+                  if (showDetail && widget.message.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      widget.message,
+                      style: const TextStyle(fontSize: 14, color: Colors.white),
+                    ),
+                  ],
+                  if (showDetail && widget.child != null) ...[
+                    const SizedBox(height: 8),
+                    widget.child!,
+                  ],
+                ],
               ),
-            ],
-            if (child != null) ...[const SizedBox(height: 12), child!],
-          ],
+            ),
+          ),
         ),
       ),
     );
@@ -114,7 +165,7 @@ class DataIssuePanel extends StatelessWidget {
           const Text(
             "This reel cannot be used until the data is fixed in InvenTree.",
             style: TextStyle(
-              fontSize: 17,
+              fontSize: 14,
               fontWeight: FontWeight.bold,
               color: Colors.white,
             ),
@@ -133,7 +184,7 @@ class DataIssuePanel extends StatelessWidget {
                     child: SelectableText(
                       url,
                       style: const TextStyle(
-                        fontSize: 15,
+                        fontSize: 13,
                         color: Colors.black87,
                       ),
                     ),
@@ -162,7 +213,7 @@ class DataIssuePanel extends StatelessWidget {
 
 /// Large, clear display of an MPN.
 class MpnText extends StatelessWidget {
-  const MpnText(this.mpn, {super.key, this.color, this.size = 34});
+  const MpnText(this.mpn, {super.key, this.color, this.size = 26});
 
   final String mpn;
   final Color? color;
@@ -195,11 +246,11 @@ class _LabelValue extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            width: 120,
+            width: 100,
             child: Text(
               label,
               style: TextStyle(
-                fontSize: 16,
+                fontSize: 13,
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
@@ -207,7 +258,7 @@ class _LabelValue extends StatelessWidget {
           Expanded(
             child: Text(
               value,
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w500),
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
             ),
           ),
         ],
@@ -282,18 +333,18 @@ class ExpectedPartHeader extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     width: double.infinity,
     color: Theme.of(context).colorScheme.surfaceContainerHighest,
-    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text("Loading", style: Theme.of(context).textTheme.labelLarge),
-        MpnText(part.manufacturerPart.mpn, size: 24),
+        Text("Loading", style: Theme.of(context).textTheme.labelMedium),
+        MpnText(part.manufacturerPart.mpn, size: 18),
         Text(
           [
             part.manufacturerPart.manufacturerName,
             part.part.displayName,
           ].where((s) => s.isNotEmpty).join(" · "),
-          style: const TextStyle(fontSize: 16),
+          style: const TextStyle(fontSize: 13),
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
         ),
@@ -310,7 +361,7 @@ class BigActionButton extends StatelessWidget {
     required this.onPressed,
     this.icon,
     this.color,
-    this.height = 80,
+    this.height = 64,
     this.busy = false,
   });
 
@@ -326,7 +377,7 @@ class BigActionButton extends StatelessWidget {
     style: FilledButton.styleFrom(
       minimumSize: Size.fromHeight(height),
       backgroundColor: color,
-      textStyle: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+      textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
     ),
     onPressed: busy ? null : onPressed,
     child: busy
@@ -340,7 +391,7 @@ class BigActionButton extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (icon != null) ...[
-                Icon(icon, size: 32),
+                Icon(icon, size: 26),
                 const SizedBox(width: 12),
               ],
               Flexible(child: Text(label, textAlign: TextAlign.center)),
@@ -425,7 +476,7 @@ class WorkflowProgressBar extends StatelessWidget {
                             _labels[i],
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 15,
+                              fontSize: 13,
                               fontWeight: i == current
                                   ? FontWeight.bold
                                   : FontWeight.normal,
@@ -462,16 +513,18 @@ class StepActions extends StatelessWidget {
         top: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
       ),
     ),
-    padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (int i = 0; i < children.length; i++) ...[
-          if (i > 0) const SizedBox(height: 12),
-          children[i],
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (int i = 0; i < children.length; i++) ...[
+            if (i > 0) const SizedBox(height: 10),
+            children[i],
+          ],
         ],
-      ],
+      ),
     ),
   );
 }
@@ -507,7 +560,7 @@ class StepHeading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+    padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -517,7 +570,7 @@ class StepHeading extends StatelessWidget {
           textAlign: TextAlign.start,
           style: Theme.of(
             context,
-          ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w600),
+          ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600),
         ),
         if (instruction.isNotEmpty) ...[
           const SizedBox(height: 4),
@@ -525,7 +578,7 @@ class StepHeading extends StatelessWidget {
             instruction,
             key: const Key("step-instruction"),
             textAlign: TextAlign.start,
-            style: Theme.of(context).textTheme.bodyLarge,
+            style: Theme.of(context).textTheme.bodyMedium,
           ),
         ],
       ],
@@ -562,15 +615,28 @@ class StepLayout extends StatelessWidget {
   final List<Widget> actions;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      StepHeading(title: title, instruction: instruction),
-      ?banner,
-      Expanded(child: body),
-      if (actions.isNotEmpty) StepActions(children: actions),
-    ],
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        StepHeading(title: title, instruction: instruction),
+        ?banner,
+        Expanded(child: body),
+        if (actions.isNotEmpty)
+          // The action area (status panels + buttons) scrolls rather than
+          // squeezing the content out when it has too much in it.
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: constraints.maxHeight * _maxActionsFraction,
+            ),
+            child: StepActions(children: actions),
+          ),
+      ],
+    ),
   );
+
+  /// Most of the step's height the action area may take before it scrolls.
+  static const double _maxActionsFraction = 0.55;
 }
 
 /// Scrolling content area of a step, with the standard padding.

@@ -13,11 +13,11 @@ const double kBigButtonHeight = 64;
 ThemeData buildTheme() {
   final scheme = ColorScheme.fromSeed(seedColor: const Color(0xFF0D47A1));
 
-  // Slightly larger text throughout, for readability at arm's length.
+  // Standard M3 text sizes (kept compact so steps fit on a handheld screen).
   // (Scale the M3 geometry - the colour/style text theme has no sizes to scale.)
   final typography = Typography.material2021();
   final TextTheme englishLike = typography.englishLike.apply(
-    fontSizeFactor: 1.1,
+    fontSizeFactor: 1.0,
   );
 
   final base = ThemeData(
@@ -34,14 +34,14 @@ ThemeData buildTheme() {
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         minimumSize: const Size.fromHeight(kBigButtonHeight),
-        textStyle: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+        textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         minimumSize: const Size.fromHeight(kBigButtonHeight),
-        textStyle: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
+        textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
     ),

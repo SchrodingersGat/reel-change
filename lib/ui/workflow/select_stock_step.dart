@@ -45,7 +45,7 @@ class SelectStockStep extends StatelessWidget {
             "This reel is MPN ${item.mpn}.\n\n"
             "Only continue if this alternate is approved for the job. "
             "The confirmation is recorded in InvenTree.",
-            style: const TextStyle(fontSize: 17),
+            style: const TextStyle(fontSize: 15),
           ),
           actions: [
             TextButton(
@@ -311,7 +311,7 @@ class _SectionHeader extends StatelessWidget {
                 child: Text(
                   title,
                   style: TextStyle(
-                    fontSize: 18,
+                    fontSize: 15,
                     fontWeight: FontWeight.bold,
                     color: color,
                   ),
@@ -322,7 +322,7 @@ class _SectionHeader extends StatelessWidget {
           if (empty != null)
             Padding(
               padding: const EdgeInsets.only(top: 4, left: 32),
-              child: Text(empty!, style: const TextStyle(fontSize: 16)),
+              child: Text(empty!, style: const TextStyle(fontSize: 13)),
             ),
         ],
       ),
@@ -367,7 +367,7 @@ class _CandidateTile extends StatelessWidget {
                 selected
                     ? Icons.radio_button_checked
                     : Icons.radio_button_unchecked,
-                size: 32,
+                size: 24,
                 color: selected ? scheme.primary : scheme.onSurfaceVariant,
               ),
               const SizedBox(width: 12),
@@ -378,13 +378,13 @@ class _CandidateTile extends StatelessWidget {
                     Text(
                       "Reel ${item.label}",
                       style: const TextStyle(
-                        fontSize: 20,
+                        fontSize: 16,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
                     Text(
                       "Qty ${formatQuantity(item.quantity)}  ·  ${item.locationPath}",
-                      style: const TextStyle(fontSize: 16),
+                      style: const TextStyle(fontSize: 13),
                     ),
                     // MPN with its manufacturer
                     Text(
@@ -395,7 +395,7 @@ class _CandidateTile extends StatelessWidget {
                       ].join("  ·  "),
                       key: Key("candidate-${item.pk}-mpn"),
                       style: TextStyle(
-                        fontSize: 16,
+                        fontSize: 13,
                         fontWeight: alternate
                             ? FontWeight.bold
                             : FontWeight.normal,
@@ -413,7 +413,7 @@ class _CandidateTile extends StatelessWidget {
                         ].join("  ·  "),
                         key: Key("candidate-${item.pk}-supplier"),
                         style: TextStyle(
-                          fontSize: 15,
+                          fontSize: 12,
                           color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                       ),
@@ -421,7 +421,7 @@ class _CandidateTile extends StatelessWidget {
                 ),
               ),
               if (selected && workflow.selectionVerified)
-                const Icon(Icons.verified, color: StatusColors.ok, size: 32),
+                const Icon(Icons.verified, color: StatusColors.ok, size: 24),
             ],
           ),
         ),
@@ -459,7 +459,7 @@ class _BrokenTile extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         child: Row(
           children: [
-            const Icon(Icons.block, size: 32, color: StatusColors.error),
+            const Icon(Icons.block, size: 24, color: StatusColors.error),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -468,20 +468,20 @@ class _BrokenTile extends StatelessWidget {
                   Text(
                     "Reel ${item.label}  ·  Qty ${formatQuantity(item.quantity)}",
                     style: const TextStyle(
-                      fontSize: 18,
+                      fontSize: 15,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
                   Text(
                     reason,
                     style: const TextStyle(
-                      fontSize: 16,
+                      fontSize: 13,
                       color: StatusColors.error,
                     ),
                   ),
                   SelectableText(
                     "Fix: $server$path",
-                    style: const TextStyle(fontSize: 14),
+                    style: const TextStyle(fontSize: 12),
                   ),
                 ],
               ),
@@ -515,22 +515,22 @@ Future<void> _useWithoutScan(
             padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
             child: Text(
               "Reel ${item.label}  ·  MPN ${item.mpn}",
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
             ),
           ),
           ListTile(
             key: const Key("use-without-scan"),
-            leading: const Icon(Icons.touch_app, size: 32),
+            leading: const Icon(Icons.touch_app, size: 24),
             title: const Text(
               "Use this stock item",
-              style: TextStyle(fontSize: 18),
+              style: TextStyle(fontSize: 15),
             ),
             subtitle: const Text("Without scanning its barcode"),
             onTap: () => Navigator.pop(context, true),
           ),
           ListTile(
-            leading: const Icon(Icons.close, size: 32),
-            title: const Text("Cancel", style: TextStyle(fontSize: 18)),
+            leading: const Icon(Icons.close, size: 24),
+            title: const Text("Cancel", style: TextStyle(fontSize: 15)),
             onTap: () => Navigator.pop(context, false),
           ),
           const SizedBox(height: 8),
@@ -558,7 +558,7 @@ Future<void> _useWithoutScan(
         "The reel will NOT be verified by its barcode. Check by eye that the "
         "reel in your hand matches these details. "
         "This is recorded in InvenTree.",
-        style: const TextStyle(fontSize: 17),
+        style: const TextStyle(fontSize: 15),
       ),
       actions: [
         TextButton(

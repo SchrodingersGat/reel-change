@@ -132,7 +132,7 @@ class _HomeScreenState extends State<HomeScreen> {
         title: const Text("Reset?"),
         content: const Text(
           "Start again from step 1. Nothing has been transferred yet.",
-          style: TextStyle(fontSize: 17),
+          style: TextStyle(fontSize: 14),
         ),
         actions: [
           TextButton(
@@ -267,7 +267,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: Text(
                       "\u2022 $m",
                       style: const TextStyle(
-                        fontSize: 17,
+                        fontSize: 14,
                         fontWeight: FontWeight.bold,
                         color: Colors.white,
                       ),
@@ -277,7 +277,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 const Text(
                   "Ask an InvenTree administrator to add these to your account "
                   "(Admin > Users / Groups), then log in again.",
-                  style: TextStyle(fontSize: 17, color: Colors.white),
+                  style: TextStyle(fontSize: 14, color: Colors.white),
                 ),
               ],
             ),
@@ -307,7 +307,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         child: Text(
                           "\u2022 $p",
                           style: const TextStyle(
-                            fontSize: 17,
+                            fontSize: 14,
                             color: Colors.white,
                           ),
                         ),
