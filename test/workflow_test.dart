@@ -389,6 +389,164 @@ void main() {
       expect((wf.partScan as ScanNotInBom).message, contains("its 0 lines"));
     });
 
+    group("Substitutes:", () {
+      /// Scan + confirm part 20 (BOM line 500, C1, C2).
+      Future<void> toStep2Part20() async {
+        await wf.scanPart("MFR:102");
+        await wf.confirmPart();
+        expect(wf.step, WorkflowStep.selectStock);
+      }
+
+      test("Not offered when the BOM line has no substitutes", () async {
+        await toStep2Part20();
+        expect(wf.canCheckSubstitutes, isFalse);
+        expect(wf.substituteParts, isEmpty);
+
+        await wf.setCheckSubstitutes(true);
+        expect(wf.checkSubstitutes, isFalse);
+        expect(wf.candidates.map((c) => c.item.pk), [1006]);
+      });
+
+      test("Not offered without a build order", () async {
+        server.inventory.bomSubstitutes[500] = [40];
+        wf.settings = const WorkflowSettings(source: source, machine: machine);
+        await toStep2Part20();
+        expect(wf.canCheckSubstitutes, isFalse);
+      });
+
+      test("Checking substitutes lists their stock", () async {
+        server.inventory.bomSubstitutes[500] = [40];
+        await toStep2Part20();
+        expect(wf.canCheckSubstitutes, isTrue);
+        expect(wf.substituteParts.map((p) => p.pk), [40]);
+        expect(wf.checkSubstitutes, isFalse);
+        expect(wf.candidates.map((c) => c.item.pk), [1006]);
+
+        await wf.setCheckSubstitutes(true);
+        expect(wf.checkSubstitutes, isTrue);
+        expect(wf.exactCandidates.map((c) => c.item.pk), [1006]);
+        expect(wf.substituteCandidates.map((c) => c.item.pk), [1008]);
+        expect(wf.substituteCandidates.single.item.manufacturerName, "Samsung");
+
+        await wf.setCheckSubstitutes(false);
+        expect(wf.candidates.map((c) => c.item.pk), [1006]);
+      });
+
+      test("A substitute reel is verified, and recorded", () async {
+        server.inventory.bomSubstitutes[500] = [40];
+        await toStep2Part20();
+        await wf.setCheckSubstitutes(true);
+
+        // Scanning the label selects the substitute reel
+        await wf.verifyScan("INV-SI1008");
+        expect(wf.selectionVerified, isTrue, reason: wf.verifyMessage);
+        expect(wf.selected?.item.pk, 1008);
+        expect(wf.isSubstitute, isTrue);
+        expect(wf.isAlternate, isFalse);
+        expect(wf.needsConfirmation, isTrue);
+
+        wf.confirmSelection();
+        await wf.transfer();
+        expect(wf.step, WorkflowStep.done, reason: wf.transferError);
+        expect(wf.isSubstitute, isTrue);
+
+        final transfer = server.inventory.transfers.single;
+        expect((transfer["items"] as List).single["pk"], 1008);
+        final String notes = transfer["notes"] as String;
+        expect(notes, contains("BOM SUBSTITUTE part loaded: C 100n X7R"));
+        expect(notes, contains("in place of C 100n"));
+        expect(notes, contains("loaded MPN CL05B104"));
+      });
+
+      test("A manufacturer label for the substitute verifies it", () async {
+        server.inventory.bomSubstitutes[500] = [40];
+        await toStep2Part20();
+        await wf.setCheckSubstitutes(true);
+
+        await wf.verifyScan("MFR:105");
+        expect(wf.selectionVerified, isTrue, reason: wf.verifyMessage);
+        expect(wf.selected?.item.pk, 1008);
+      });
+
+      test("Substitutes are rejected unless checked, with a hint", () async {
+        server.inventory.bomSubstitutes[500] = [40];
+        await toStep2Part20();
+
+        await wf.verifyScan("INV-SI1008");
+        expect(wf.selectionVerified, isFalse);
+        expect(wf.verifyMessage, contains("WRONG PART"));
+        expect(wf.verifyMessage, contains("Check substitutes"));
+
+        await wf.verifyScan("MFR:105");
+        expect(wf.selectionVerified, isFalse);
+        expect(wf.verifyMessage, contains("Check substitutes"));
+      });
+
+      test("A part which is not a substitute gets no hint", () async {
+        server.inventory.bomSubstitutes[500] = [40];
+        await toStep2Part20();
+        await wf.setCheckSubstitutes(true);
+
+        await wf.verifyScan("INV-SI1000"); // part 10
+        expect(wf.verifyMessage, contains("WRONG PART"));
+        expect(wf.verifyMessage, isNot(contains("Check substitutes")));
+      });
+
+      test(
+        "A substitute label does not verify the selected exact reel",
+        () async {
+          server.inventory.bomSubstitutes[500] = [40];
+          await toStep2Part20();
+          await wf.setCheckSubstitutes(true);
+
+          wf.select(wf.exactCandidates.single);
+          await wf.verifyScan("MFR:105");
+          expect(wf.selectionVerified, isFalse);
+          expect(
+            wf.verifyMessage,
+            contains("not the part of the selected reel"),
+          );
+        },
+      );
+
+      test("Unchecking drops a selected substitute reel", () async {
+        server.inventory.bomSubstitutes[500] = [40];
+        await toStep2Part20();
+        await wf.setCheckSubstitutes(true);
+        await wf.verifyScan("INV-SI1008");
+        expect(wf.selected?.item.pk, 1008);
+
+        await wf.setCheckSubstitutes(false);
+        expect(wf.selected, isNull);
+        expect(wf.selectionVerified, isFalse);
+      });
+
+      test(
+        "When the expected part is a substitute, the line's part is offered",
+        () async {
+          server.inventory.bomSubstitutes[500] = [40];
+          await wf.scanPart("MFR:105"); // part 40, substitute on line 500
+          expect(wf.expectedBomMatch?.substitute, isTrue);
+          await wf.confirmPart();
+
+          expect(wf.substituteParts.map((p) => p.pk), [20]);
+          await wf.setCheckSubstitutes(true);
+          expect(wf.exactCandidates.map((c) => c.item.pk), [1008]);
+          expect(wf.substituteCandidates.map((c) => c.item.pk), [1006]);
+        },
+      );
+
+      test("Reset clears the checkbox", () async {
+        server.inventory.bomSubstitutes[500] = [40];
+        await toStep2Part20();
+        await wf.setCheckSubstitutes(true);
+        wf.reset();
+        await toStep2Part20();
+        expect(wf.checkSubstitutes, isFalse);
+        expect(wf.substituteCandidates, isEmpty);
+      });
+    });
+
     test("Without a build, no BOM is loaded", () async {
       wf.settings = const WorkflowSettings(source: source, machine: machine);
       server.requests.clear();

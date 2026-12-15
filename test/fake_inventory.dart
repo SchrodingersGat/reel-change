@@ -9,6 +9,8 @@ import "dart:convert";
 //   MP 101 ERJ-2RKF1002X (Panasonic) - alternate
 //   SP 200 -> MP 100, SP 201 -> MP 101, SP 202 -> no MP (data error)
 // Part 20 "C 100n": MP 102, SP 203
+// Part 40 "C 100n X7R": MP 105 CL05B104 (Samsung), SP 204 - stock 1008.
+//   Not in the BOM unless a test adds it as a substitute (e.g. for line 500)
 // Parts 30 / 31 share MPN "DUP-1" (MP 103 / 104) - ambiguous
 //
 // Part 50 "Assembly A": BOM line 500 = part 20 (C1, C2),
@@ -27,6 +29,7 @@ class FakeInventory {
     _stock(1005, part: 10, sp: 200, loc: 4, qty: 6000);
     _stock(1006, part: 20, sp: 203, loc: 1, qty: 10000);
     _stock(1007, part: 10, sp: 200, loc: 3, qty: 10);
+    _stock(1008, part: 40, sp: 204, loc: 1, qty: 8000);
   }
 
   final Map<int, Map<String, dynamic>> locations = {
@@ -88,6 +91,14 @@ class FakeInventory {
       "full_name": "Dup B",
       "IPN": "",
       "description": "",
+      "units": "",
+    },
+    40: {
+      "pk": 40,
+      "name": "C 100n X7R",
+      "full_name": "C 100n X7R",
+      "IPN": "C-100N-X7R",
+      "description": "Capacitor",
       "units": "",
     },
     50: {
@@ -184,15 +195,23 @@ class FakeInventory {
       "manufacturer": 5,
       "manufacturer_detail": {"name": "Maker B"},
     },
+    105: {
+      "pk": 105,
+      "part": 40,
+      "MPN": "CL05B104",
+      "manufacturer": 6,
+      "manufacturer_detail": {"name": "Samsung"},
+    },
   };
 
-  // Company names (manufacturers 1-5, suppliers 10-11)
+  // Company names (manufacturers 1-6, suppliers 10-11)
   final Map<int, String> companies = {
     1: "Yageo",
     2: "Panasonic",
     3: "Murata",
     4: "Maker A",
     5: "Maker B",
+    6: "Samsung",
     10: "DigiKey",
     11: "Mouser",
   };
@@ -238,6 +257,14 @@ class FakeInventory {
       "SKU": "SKU-C",
       "manufacturer_part": 102,
       "MPN": "GRM155",
+    },
+    204: {
+      "pk": 204,
+      "supplier": 11,
+      "part": 40,
+      "SKU": "SKU-D",
+      "manufacturer_part": 105,
+      "MPN": "CL05B104",
     },
   };
 

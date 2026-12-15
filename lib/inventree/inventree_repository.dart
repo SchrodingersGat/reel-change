@@ -136,7 +136,13 @@ class BuildLookup {
 }
 
 /// A stock item which could be loaded, classified against the expected MPN.
-enum CandidateKind { exact, alternate, dataError }
+///
+/// - [exact]: the expected part, with the expected MPN.
+/// - [alternate]: the expected part, with a different MPN.
+/// - [substitute]: a different part, listed as a substitute on the same line
+///   of the build order's BOM (only when substitutes are checked).
+/// - [dataError]: the MPN cannot be verified, so the reel cannot be used.
+enum CandidateKind { exact, alternate, substitute, dataError }
 
 class StockCandidate {
   const StockCandidate(this.item, this.kind);
@@ -700,55 +706,77 @@ class InvenTreeRepository {
 
   /// In-stock items of [partId] in the source location (and sub-locations),
   /// classified against [expectedMpPk]. Exact matches first, then alternates,
-  /// then items whose MPN cannot be verified. Items already in the machine
-  /// location are excluded.
+  /// then substitutes, then items whose MPN cannot be verified. Items already
+  /// in the machine location are excluded.
+  ///
+  /// Stock of each of [substitutePartIds] (other parts which may be used on
+  /// the same BOM line) is included as [CandidateKind.substitute].
   Future<List<StockCandidate>> stockCandidates({
     required int partId,
     required int expectedMpPk,
     required StockLocationInfo source,
     required StockLocationInfo machine,
+    List<int> substitutePartIds = const [],
   }) async {
-    final rows = await _getList(
-      "stock/",
-      "list stock",
-      query: {
-        "part": "$partId",
-        "location": "${source.pk}",
-        "cascade": "true",
-        "in_stock": "true",
-        "ordering": "pk",
-        ..._stockDetail,
-      },
-    );
-
     final candidates = <StockCandidate>[];
 
-    for (final row in rows) {
-      final item = StockItemInfo.fromJson(row);
+    final List<int> partIds = [
+      partId,
+      ...substitutePartIds.where((p) => p != partId).toSet(),
+    ];
 
-      if (item.locationId == machine.pk || item.quantity <= 0) continue;
+    for (final int part in partIds) {
+      final bool isSubstitute = part != partId;
 
-      final CandidateKind kind = item.manufacturerPartId == null
-          ? CandidateKind.dataError
-          : item.manufacturerPartId == expectedMpPk
-          ? CandidateKind.exact
-          : CandidateKind.alternate;
+      final rows = await _getList(
+        "stock/",
+        "list stock",
+        query: {
+          "part": "$part",
+          "location": "${source.pk}",
+          "cascade": "true",
+          "in_stock": "true",
+          "ordering": "pk",
+          ..._stockDetail,
+        },
+      );
 
-      candidates.add(StockCandidate(item, kind));
-    }
+      final List<StockCandidate> found = [];
 
-    // Manufacturer / supplier names, for display. The stock list does not
-    // include them, but every candidate is the same part, so one request
-    // for that part's supplier parts covers them all.
-    final Map<int, (String, String)> names = await _supplierPartNames(partId);
+      for (final row in rows) {
+        final item = StockItemInfo.fromJson(row);
 
-    for (int i = 0; i < candidates.length; i++) {
-      final StockCandidate c = candidates[i];
-      final (String, String)? n = names[c.item.supplierPartId];
-      if (n != null) {
-        candidates[i] = StockCandidate(
-          c.item.withNames(manufacturer: n.$1, supplier: n.$2),
-          c.kind,
+        // Defensive: the part filter should already exclude other parts
+        if (item.partId != part) continue;
+        if (item.locationId == machine.pk || item.quantity <= 0) continue;
+
+        final CandidateKind kind = item.manufacturerPartId == null
+            ? CandidateKind.dataError
+            : isSubstitute
+            ? CandidateKind.substitute
+            : item.manufacturerPartId == expectedMpPk
+            ? CandidateKind.exact
+            : CandidateKind.alternate;
+
+        found.add(StockCandidate(item, kind));
+      }
+
+      if (found.isEmpty) continue;
+
+      // Manufacturer / supplier names, for display. The stock list does not
+      // include them, but every item here is the same part, so one request
+      // for that part's supplier parts covers them all.
+      final Map<int, (String, String)> names = await _supplierPartNames(part);
+
+      for (final c in found) {
+        final (String, String)? n = names[c.item.supplierPartId];
+        candidates.add(
+          n == null
+              ? c
+              : StockCandidate(
+                  c.item.withNames(manufacturer: n.$1, supplier: n.$2),
+                  c.kind,
+                ),
         );
       }
     }

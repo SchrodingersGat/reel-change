@@ -132,6 +132,14 @@ class LoadStep extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   _Row(label: "Reel", value: item.label, strong: true),
+                  if (workflow.isSubstitute)
+                    _Row(
+                      label: "Part",
+                      value:
+                          "${item.part?.displayName ?? "#${item.partId}"}  (SUBSTITUTE)",
+                      color: StatusColors.warning,
+                      strong: true,
+                    ),
                   _Row(
                     label: "MPN",
                     value: workflow.isAlternate

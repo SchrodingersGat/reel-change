@@ -653,6 +653,74 @@ void main() {
     await finish(tester);
   });
 
+  testWidgets("Check substitutes lists and loads a BOM substitute reel", (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1080, 2424);
+    tester.view.devicePixelRatio = 2.625;
+    addTearDown(tester.view.reset);
+
+    await connect(tester, prefs: const AppPreferences(autoReturn: false));
+    await tester.runAsync(() async {
+      server.inventory.bomSubstitutes[500] = [40];
+      final build = await InvenTreeRepository(auth.api).getBuild(1);
+      await settings.save(
+        WorkflowSettings(source: source, machine: machine, build: build),
+      );
+    });
+    await pumpHome(tester);
+
+    await typeBarcode(tester, "MFR:102"); // part 20, BOM line C1, C2
+    await settle(tester);
+    await tester.tap(find.text("CONFIRM PART"));
+    await settle(tester);
+
+    // Offered, but not checked: only the expected part's reel is listed
+    expect(find.byKey(const Key("check-substitutes")), findsOneWidget);
+    expect(find.textContaining("C 100n X7R"), findsOneWidget); // the subtitle
+    expect(find.byKey(const Key("candidate-1006")), findsOneWidget);
+    expect(find.byKey(const Key("candidate-1008")), findsNothing);
+
+    await tester.tap(find.byKey(const Key("check-substitutes")));
+    await tester.pump();
+    await settle(tester);
+    expect(
+      find.textContaining("BOM substitute - different part (1)"),
+      findsOneWidget,
+    );
+    expect(
+      tester.widget<Text>(find.byKey(const Key("candidate-1008-part"))).data,
+      "Substitute: C 100n X7R",
+    );
+
+    // (Scanning opens the camera - drive the verification directly)
+    final LoadWorkflow wf = tester
+        .widget<SelectStockStep>(find.byType(SelectStockStep))
+        .workflow;
+    await tester.runAsync(() => wf.verifyScan("INV-SI1008"));
+    await tester.pump();
+    expect(find.text("Confirm Substitute Reel"), findsOneWidget);
+
+    await tester.tap(find.text("CONFIRM SUBSTITUTE"));
+    await tester.pumpAndSettle();
+    expect(find.text("Load a substitute part?"), findsOneWidget);
+    await tester.tap(find.byKey(const Key("confirm-substitute")));
+    await tester.pumpAndSettle();
+
+    expect(find.text("Load Into Machine"), findsOneWidget);
+    expect(find.text("C 100n X7R  (SUBSTITUTE)"), findsOneWidget);
+
+    await tester.tap(find.text("TRANSFER INTO MACHINE"));
+    await settle(tester);
+    expect(find.text("Transfer Complete"), findsOneWidget);
+    expect(find.text("BOM substitute recorded"), findsOneWidget);
+    expect(
+      server.inventory.transfers.single["notes"],
+      contains("BOM SUBSTITUTE part loaded"),
+    );
+    await finish(tester);
+  });
+
   group("Build order scanning:", () {
     Future<void> openPicker(WidgetTester tester) async {
       tester.view.physicalSize = const Size(1080, 2424);
