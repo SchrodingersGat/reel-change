@@ -97,6 +97,15 @@ class _DoneStepState extends State<DoneStep> {
                   "The alternate MPN confirmation was saved in the stock item's history.",
             ),
           ],
+          if (workflow.isSubstitute) ...[
+            const SizedBox(height: 12),
+            const StatusPanel(
+              kind: StatusKind.warning,
+              title: "BOM substitute recorded",
+              message:
+                  "The substitute part confirmation was saved in the stock item's history.",
+            ),
+          ],
         ],
       ),
       actions: [

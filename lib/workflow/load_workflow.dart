@@ -86,6 +86,30 @@ class LoadWorkflow extends ChangeNotifier {
     return e == null ? null : bom?.match(e.part.pk);
   }
 
+  /// Other parts which may be used in place of the expected part: the rest of
+  /// its BOM line (the line's part and its substitutes). Empty if no build is
+  /// set, or the line has no substitutes.
+  List<PartInfo> get substituteParts {
+    final ResolvedPart? e = _expected;
+    final BomMatch? match = expectedBomMatch;
+    if (e == null || match == null) return const [];
+
+    final Set<int> seen = {e.part.pk};
+    return [
+      for (final p in [match.line.part, ...match.line.substitutes])
+        if (seen.add(p.pk)) p,
+    ];
+  }
+
+  /// The expected part can be replaced by a BOM substitute, so the operator
+  /// may choose to include substitute stock (see [setCheckSubstitutes]).
+  bool get canCheckSubstitutes => substituteParts.isNotEmpty;
+
+  bool _checkSubstitutes = false;
+
+  /// Stock of the [substituteParts] is listed (and accepted when scanned).
+  bool get checkSubstitutes => _checkSubstitutes && canCheckSubstitutes;
+
   // --- Step 1 ---------------------------------------------------------------
 
   ScanOutcome? _partScan;
@@ -134,10 +158,18 @@ class LoadWorkflow extends ChangeNotifier {
 
   bool get isAlternate => _selected?.kind == CandidateKind.alternate;
 
+  /// The selected reel is a BOM substitute (a different part).
+  bool get isSubstitute => _selected?.kind == CandidateKind.substitute;
+
+  /// The selected reel needs explicit confirmation by the operator.
+  bool get needsConfirmation => isAlternate || isSubstitute;
+
   List<StockCandidate> get exactCandidates =>
       _candidates.where((c) => c.kind == CandidateKind.exact).toList();
   List<StockCandidate> get alternateCandidates =>
       _candidates.where((c) => c.kind == CandidateKind.alternate).toList();
+  List<StockCandidate> get substituteCandidates =>
+      _candidates.where((c) => c.kind == CandidateKind.substitute).toList();
   List<StockCandidate> get dataErrorCandidates =>
       _candidates.where((c) => c.kind == CandidateKind.dataError).toList();
 
@@ -342,12 +374,17 @@ class LoadWorkflow extends ChangeNotifier {
 
     _stockError = null;
 
+    final List<PartInfo> substitutes = checkSubstitutes
+        ? substituteParts
+        : const [];
+
     try {
       final list = await repo.stockCandidates(
         partId: expected.part.pk,
         expectedMpPk: expected.manufacturerPart.pk,
         source: source,
         machine: machine,
+        substitutePartIds: [for (final p in substitutes) p.pk],
       );
       if (stale()) return;
 
@@ -368,6 +405,7 @@ class LoadWorkflow extends ChangeNotifier {
         "workflow",
         "Step 2: ${list.where((c) => c.kind == CandidateKind.exact).length} exact, "
             "${list.where((c) => c.kind == CandidateKind.alternate).length} alternate, "
+            "${substitutes.isEmpty ? "" : "${list.where((c) => c.kind == CandidateKind.substitute).length} substitute, "}"
             "${list.where((c) => c.kind == CandidateKind.dataError).length} needing a data fix "
             "in ${source.pathstring}",
       );
@@ -399,6 +437,23 @@ class LoadWorkflow extends ChangeNotifier {
     _verifyMessage = "";
     _verifyIsError = false;
     _verifyIssue = null;
+  }
+
+  /// Include (or stop including) stock of the BOM substitutes for the
+  /// expected part, and reload the list.
+  Future<void> setCheckSubstitutes(bool value) async {
+    if (_busy || _step != WorkflowStep.selectStock) return;
+    if (value && !canCheckSubstitutes) return;
+    if (value == _checkSubstitutes) return;
+
+    _checkSubstitutes = value;
+    appLog.info(
+      "workflow",
+      "Step 2: substitutes ${value ? "included" : "not included"}"
+          "${value ? " (${substituteParts.map((p) => p.displayName).join(", ")})" : ""}",
+    );
+    notifyListeners();
+    await loadCandidates();
   }
 
   void select(StockCandidate candidate) {
@@ -453,6 +508,25 @@ class LoadWorkflow extends ChangeNotifier {
       case ScanNotInBom(:final message):
         appLog.error("workflow", "$step: NOT IN BOM - $message");
     }
+  }
+
+  /// Parts which may be loaded: the expected part, plus its BOM substitutes
+  /// when they are being checked.
+  Set<int> get _allowedParts => {
+    if (_expected != null) _expected!.part.pk,
+    if (checkSubstitutes) ...substituteParts.map((p) => p.pk),
+  };
+
+  /// The message for a scanned part which may not be loaded.
+  String _wrongPartMessage(String what, ResolvedPart scanned) {
+    final String base =
+        "WRONG PART. The scanned $what is ${_describe(scanned)}. Expected ${_describe(_expected!)}.";
+    if (!checkSubstitutes &&
+        substituteParts.any((p) => p.pk == scanned.part.pk)) {
+      return "$base It is a BOM substitute for this part: tick "
+          "\"Check substitutes\" to use it.";
+    }
+    return base;
   }
 
   String _describe(ResolvedPart p) =>
@@ -544,10 +618,8 @@ class LoadWorkflow extends ChangeNotifier {
       return;
     }
 
-    if (result.part.pk != expected.part.pk) {
-      _verifyFail(
-        "WRONG PART. The scanned reel is ${_describe(result)}. Expected ${_describe(expected)}.",
-      );
+    if (!_allowedParts.contains(result.part.pk)) {
+      _verifyFail(_wrongPartMessage("reel", result));
     } else if (!scanned.inStock || scanned.quantity <= 0) {
       _verifyFail("Reel ${scanned.label} is not in stock in InvenTree.");
     } else if (scanned.locationId == machine.pk) {
@@ -601,8 +673,12 @@ class LoadWorkflow extends ChangeNotifier {
   String _mismatchMessage(ResolvedPart scanned) {
     final ResolvedPart expected = _expected!;
 
-    if (scanned.part.pk != expected.part.pk) {
-      return "WRONG PART. The scanned label is ${_describe(scanned)}. Expected ${_describe(expected)}.";
+    if (!_allowedParts.contains(scanned.part.pk)) {
+      return _wrongPartMessage("label", scanned);
+    }
+    if (_selected != null && scanned.part.pk != _selected!.item.partId) {
+      return "The scanned label is ${_describe(scanned)}, which is not the "
+          "part of the selected reel (${_selected!.item.part?.displayName ?? "#${_selected!.item.partId}"}).";
     }
 
     final String selectedMpn =
@@ -612,7 +688,8 @@ class LoadWorkflow extends ChangeNotifier {
   }
 
   /// Confirm the selected, verified reel - move to step 3.
-  /// For an alternate MPN, the UI must have obtained explicit confirmation first.
+  /// For an alternate MPN or a BOM substitute, the UI must have obtained
+  /// explicit confirmation first.
   void confirmSelection() {
     if (_busy || _step != WorkflowStep.selectStock) return;
     final StockCandidate? selected = _selected;
@@ -623,7 +700,8 @@ class LoadWorkflow extends ChangeNotifier {
     appLog.info(
       "workflow",
       "Step 2: confirmed reel #${selected.item.pk} (MPN ${selected.item.mpn}"
-          "${isAlternate ? ", ALTERNATE confirmed by operator" : ""})",
+          "${isAlternate ? ", ALTERNATE confirmed by operator" : ""}"
+          "${isSubstitute ? ", BOM SUBSTITUTE part ${selected.item.part?.displayName ?? "#${selected.item.partId}"} confirmed by operator" : ""})",
     );
     _step = WorkflowStep.load;
     notifyListeners();
@@ -632,7 +710,8 @@ class LoadWorkflow extends ChangeNotifier {
   /// Use [candidate] without a verification scan - move straight to step 3.
   ///
   /// For reels whose label cannot be scanned. The UI must have obtained
-  /// explicit confirmation first (including for an alternate MPN).
+  /// explicit confirmation first (including for an alternate MPN or a BOM
+  /// substitute).
   void selectWithoutScan(StockCandidate candidate) {
     if (_busy || _step != WorkflowStep.selectStock || !candidate.selectable) {
       return;
@@ -653,7 +732,8 @@ class LoadWorkflow extends ChangeNotifier {
     appLog.warning(
       "workflow",
       "Step 2: reel #${selected.item.pk} (MPN ${selected.item.mpn}"
-          "${isAlternate ? ", ALTERNATE" : ""}) selected MANUALLY by operator - not scanned",
+          "${isAlternate ? ", ALTERNATE" : ""}"
+          "${isSubstitute ? ", BOM SUBSTITUTE" : ""}) selected MANUALLY by operator - not scanned",
     );
     _step = WorkflowStep.load;
     notifyListeners();
@@ -700,6 +780,14 @@ class LoadWorkflow extends ChangeNotifier {
     }
 
     if (isAlternate) buffer.write(" ALTERNATE MPN confirmed by operator.");
+    if (isSubstitute) {
+      final PartInfo? loaded = item.part;
+      buffer.write(
+        " BOM SUBSTITUTE part loaded: "
+        "${loaded == null ? "#${item.partId}" : loaded.displayName} "
+        "in place of ${expected.part.displayName}, confirmed by operator.",
+      );
+    }
     if (_manual) {
       buffer.write(
         " Reel selected manually by operator WITHOUT barcode verification.",
@@ -830,6 +918,7 @@ class LoadWorkflow extends ChangeNotifier {
     _candidates = [];
     _stockError = null;
     _selected = null;
+    _checkSubstitutes = false;
     _clearVerification();
     _quantity = 0;
     _transferError = null;

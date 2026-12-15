@@ -64,6 +64,44 @@ class SelectStockStep extends StatelessWidget {
         ),
       );
       if (ok != true) return;
+    } else if (workflow.isSubstitute) {
+      final StockItemInfo item = workflow.selected!.item;
+      final bool? ok = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          icon: const Icon(
+            Icons.warning_amber_rounded,
+            color: StatusColors.warning,
+            size: 48,
+          ),
+          title: const Text("Load a substitute part?"),
+          content: Text(
+            "Expected ${workflow.expected!.part.displayName} "
+            "(MPN ${workflow.expected!.manufacturerPart.mpn}).\n"
+            "This reel is ${partName(item)} (MPN ${item.mpn}).\n\n"
+            "It is listed as a substitute in the BOM for build "
+            "${workflow.build?.displayName ?? ""}. Check it fits this feeder "
+            "position before continuing. The confirmation is recorded in InvenTree.",
+            style: const TextStyle(fontSize: 15),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text("CANCEL"),
+            ),
+            FilledButton(
+              key: const Key("confirm-substitute"),
+              style: FilledButton.styleFrom(
+                backgroundColor: StatusColors.warning,
+                minimumSize: const Size(160, 48),
+              ),
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text("USE SUBSTITUTE"),
+            ),
+          ],
+        ),
+      );
+      if (ok != true) return;
     }
 
     workflow.confirmSelection();
@@ -119,6 +157,12 @@ class SelectStockStep extends StatelessWidget {
         "This reel has a different MPN. Only continue if the alternate is approved.",
       );
     }
+    if (workflow.isSubstitute) {
+      return (
+        "Confirm Substitute Reel",
+        "This reel is a BOM substitute - a different part. Check it before continuing.",
+      );
+    }
     return ("Confirm Reel", "Reel ${selected.item.label} is verified.");
   }
 
@@ -146,17 +190,27 @@ class SelectStockStep extends StatelessWidget {
 
     final exact = workflow.exactCandidates;
     final alternates = workflow.alternateCandidates;
+    final substitutes = workflow.substituteCandidates;
     final broken = workflow.dataErrorCandidates;
+
+    final bool offerSubstitutes = workflow.canCheckSubstitutes;
 
     if (workflow.candidates.isEmpty) {
       return StepContent(
         children: [
+          if (offerSubstitutes) ...[
+            _SubstitutesCheckbox(workflow: workflow),
+            const SizedBox(height: 12),
+          ],
           StatusPanel(
             kind: StatusKind.error,
             large: true,
             title: "NO STOCK",
-            message:
-                "There is no stock of ${workflow.expected!.part.displayName} in ${workflow.source.pathstring}.",
+            message: workflow.checkSubstitutes
+                ? "There is no stock of ${workflow.expected!.part.displayName}, "
+                      "or of its BOM substitutes, in ${workflow.source.pathstring}."
+                : "There is no stock of ${workflow.expected!.part.displayName} in ${workflow.source.pathstring}."
+                      "${offerSubstitutes ? " Tick \"Check substitutes\" to look for a BOM substitute." : ""}",
           ),
           const SizedBox(height: 16),
           OutlinedButton.icon(
@@ -172,6 +226,10 @@ class SelectStockStep extends StatelessWidget {
       onRefresh: workflow.loadCandidates,
       child: StepContent(
         children: [
+          if (offerSubstitutes) ...[
+            _SubstitutesCheckbox(workflow: workflow),
+            const SizedBox(height: 8),
+          ],
           _SectionHeader(
             kind: StatusKind.ok,
             title: "Exact MPN match (${exact.length})",
@@ -189,6 +247,22 @@ class SelectStockStep extends StatelessWidget {
             ),
             for (final c in alternates)
               _CandidateTile(candidate: c, workflow: workflow),
+          ],
+          if (substitutes.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            _SectionHeader(
+              kind: StatusKind.warning,
+              title: "BOM substitute - different part (${substitutes.length})",
+            ),
+            for (final c in substitutes)
+              _CandidateTile(candidate: c, workflow: workflow),
+          ] else if (workflow.checkSubstitutes) ...[
+            const SizedBox(height: 12),
+            const _SectionHeader(
+              kind: StatusKind.warning,
+              title: "BOM substitute - different part (0)",
+              empty: "No reels of a BOM substitute in the source location.",
+            ),
           ],
           if (broken.isNotEmpty) ...[
             const SizedBox(height: 12),
@@ -253,6 +327,26 @@ class SelectStockStep extends StatelessWidget {
             onPressed: () => _confirm(context),
           ),
         );
+      } else if (workflow.isSubstitute) {
+        children.add(
+          StatusPanel(
+            kind: StatusKind.warning,
+            title: "BOM SUBSTITUTE",
+            message:
+                "Expected ${workflow.expected!.part.displayName}, this reel is "
+                "${partName(selected.item)} (MPN ${selected.item.mpn}). "
+                "You will be asked to confirm.",
+          ),
+        );
+        children.add(
+          BigActionButton(
+            label: "CONFIRM SUBSTITUTE",
+            icon: Icons.warning_amber_rounded,
+            color: StatusColors.warning,
+            busy: busy,
+            onPressed: () => _confirm(context),
+          ),
+        );
       } else {
         children.add(
           BigActionButton(
@@ -285,6 +379,46 @@ class SelectStockStep extends StatelessWidget {
     }
 
     return children;
+  }
+}
+
+/// Display name of a reel's part.
+String partName(StockItemInfo item) =>
+    item.part?.displayName ?? "part #${item.partId}";
+
+/// "Check substitutes": include stock of the other parts on the expected
+/// part's BOM line. Shown only when the line has substitutes.
+class _SubstitutesCheckbox extends StatelessWidget {
+  const _SubstitutesCheckbox({required this.workflow});
+
+  final LoadWorkflow workflow;
+
+  @override
+  Widget build(BuildContext context) {
+    final List<PartInfo> parts = workflow.substituteParts;
+    final String ref = workflow.expectedBomMatch?.line.reference ?? "";
+
+    return Card(
+      margin: EdgeInsets.zero,
+      child: CheckboxListTile(
+        key: const Key("check-substitutes"),
+        value: workflow.checkSubstitutes,
+        onChanged: workflow.busy
+            ? null
+            : (v) => workflow.setCheckSubstitutes(v ?? false),
+        controlAffinity: ListTileControlAffinity.leading,
+        title: const Text(
+          "Check substitutes",
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+        ),
+        subtitle: Text(
+          "Also list reels of the BOM substitute${parts.length == 1 ? "" : "s"}"
+          "${ref.isEmpty ? "" : " for $ref"}: "
+          "${parts.map((p) => p.displayName).join(", ")}",
+          style: const TextStyle(fontSize: 13),
+        ),
+      ),
+    );
   }
 }
 
@@ -341,6 +475,7 @@ class _CandidateTile extends StatelessWidget {
     final StockItemInfo item = candidate.item;
     final bool selected = workflow.selected?.item.pk == item.pk;
     final bool alternate = candidate.kind == CandidateKind.alternate;
+    final bool substitute = candidate.kind == CandidateKind.substitute;
     final ColorScheme scheme = Theme.of(context).colorScheme;
 
     return Card(
@@ -382,6 +517,16 @@ class _CandidateTile extends StatelessWidget {
                         fontWeight: FontWeight.bold,
                       ),
                     ),
+                    if (substitute)
+                      Text(
+                        "Substitute: ${partName(item)}",
+                        key: Key("candidate-${item.pk}-part"),
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                          color: StatusColors.warning,
+                        ),
+                      ),
                     Text(
                       "Qty ${formatQuantity(item.quantity)}  ·  ${item.locationPath}",
                       style: const TextStyle(fontSize: 13),
@@ -502,6 +647,7 @@ Future<void> _useWithoutScan(
 ) async {
   final StockItemInfo item = candidate.item;
   final bool alternate = candidate.kind == CandidateKind.alternate;
+  final bool substitute = candidate.kind == CandidateKind.substitute;
 
   final bool? chosen = await showModalBottomSheet<bool>(
     context: context,
@@ -555,6 +701,8 @@ Future<void> _useWithoutScan(
         "Qty ${formatQuantity(item.quantity)}  ·  ${item.locationPath}\n\n"
         "${alternate ? "This is an ALTERNATE MPN - expected ${workflow.expected!.manufacturerPart.mpn}. "
                   "Only continue if this alternate is approved for the job.\n\n" : ""}"
+        "${substitute ? "This is a BOM SUBSTITUTE - ${partName(item)}, in place of "
+                  "${workflow.expected!.part.displayName}. Check it fits this feeder position.\n\n" : ""}"
         "The reel will NOT be verified by its barcode. Check by eye that the "
         "reel in your hand matches these details. "
         "This is recorded in InvenTree.",
